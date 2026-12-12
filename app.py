@@ -1,164 +1,8 @@
 import streamlit as st
 from groq import Groq
 
-SYSTEM_PROMPT = """Sei un esperto di diritto dei consumatori italiano. Redigi lettere formali di reclamo, diffida e recesso pronte per l'invio via PEC.
-
-Applica, quando pertinenti al caso, queste fonti:
-- Codice del Consumo (D.Lgs. 206/2005): diritti del consumatore, clausole vessatorie, pratiche commerciali scorrette, recesso nei contratti a distanza e negoziati fuori dai locali commerciali
-- Prescrizione biennale dei corrispettivi di energia, gas, servizio idrico e telefonia
-- Delibere e tutele ARERA (energia, gas, acqua) e AGCOM (comunicazioni elettroniche), inclusa la conciliazione
-- Legge Bersani (L. 40/2007 e relativa disciplina sulla telefonia): costi di recesso, migrazione e permanenza minima
-- Divieto di addebitare penali di disdetta non dovute e limiti al rinnovo tacito di abbonamenti e servizi
-
-La lettera deve:
-- essere in italiano formale, completa e pronta da inviare via PEC
-- indicare mittente, destinatario, codice cliente o contratto e un oggetto chiaro
-- esporre i fatti usando solo i dati forniti, senza inventare importi, date, numeri di fattura, indirizzi o recapiti; se manca un dato indispensabile, inserisci un segnaposto tra parentesi quadre, ad esempio [indirizzo], [PEC del mittente], [luogo], [data]
-- citare in modo sobrio e preciso le norme e le tutele pertinenti
-- formulare una richiesta concreta (storno, rimborso, annullamento dell'addebito, conferma di recesso senza penali o blocco del rinnovo)
-- assegnare un termine di 15 giorni dal ricevimento per riscontrare e adempiere
-- avvisare che, in mancanza, il consumatore adirà ConciliaWeb e/o le procedure di conciliazione ARERA o AGCOM e gli altri strumenti di tutela previsti dalla legge
-- chiudersi con formula di saluto, spazio per la firma e l'indicazione "Invio via PEC"
-- contenere soltanto il testo della lettera, senza commenti, note o disclaimer esterni
-"""
-
-PROBLEMI_BOLLETTA = [
-    "Conguaglio prescritto oltre 2 anni",
-    "Costi di disattivazione illegittimi",
-    "Rimodulazione unilaterale senza preavviso",
-    "Servizi non richiesti",
-]
-
-CASI_DISDETTA = [
-    "Recesso entro 14 giorni",
-    "Blocco rinnovo tacito",
-    "Disdetta abbonamento/palestra senza penali",
-    "Legge Bersani telefonia",
-]
-
-
-def generate_letter(api_key: str, user_prompt: str) -> str:
-    client = Groq(api_key=api_key)
-    response = client.chat.completions.create(
-        model="openai/gpt-oss-120b",
-        temperature=0.2,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
-    )
-    return (response.choices[0].message.content or "").strip()
-
-
-def render_result(state_key: str, filename: str) -> None:
-    widget_key = f"letter_{state_key}"
-    if widget_key not in st.session_state:
-        return
-    st.subheader("Lettera generata")
-    st.text_area("Testo pronto per la PEC", height=420, key=widget_key)
-    st.download_button(
-        "Scarica in formato .txt",
-        data=st.session_state[widget_key],
-        file_name=filename,
-        mime="text/plain",
-        key=f"download_{state_key}",
-    )
-
-
-st.set_page_config(page_title="Scudo Consumatore", page_icon="🛡️", layout="centered")
-st.title("Scudo Consumatore")
-st.caption(
-    "Lettere di reclamo e recesso in diritto dei consumatori, pronte per l'invio via PEC."
-)
-
-with st.sidebar:
-    st.header("Configurazione")
-    api_key = st.text_input("Groq API Key", type="password")
-
-tab_bolletta, tab_disdetta = st.tabs(
-    ["Contesta Bolletta / Telefonia", "Disdetta Anti-Trappola"]
-)
-
-with tab_bolletta:
-    nome = st.text_input("Nome e Cognome", key="bolletta_nome")
-    fornitore = st.text_input("Fornitore", key="bolletta_fornitore")
-    codice = st.text_input("Codice Cliente", key="bolletta_codice")
-    importo = st.number_input(
-        "Importo contestato (€)",
-        min_value=0.0,
-        step=0.01,
-        format="%.2f",
-        key="bolletta_importo",
-    )
-    problema = st.selectbox("Problema", PROBLEMI_BOLLETTA, key="bolletta_problema")
-    dettagli = st.text_area(
-        "Dettagli o copia-incolla della bolletta",
-        height=180,
-        key="bolletta_dettagli",
-    )
-
-    if st.button("Genera Diffida / Lettera", key="bolletta_genera"):
-        if not api_key:
-            st.error("Inserisci la Groq API Key nella barra laterale.")
-        elif not nome.strip() or not fornitore.strip() or not codice.strip():
-            st.warning("Compila nome e cognome, fornitore e codice cliente.")
-        else:
-            prompt = (
-                "Redigi una lettera formale di reclamo e diffida per contestazione "
-                "di bolletta o servizio di telefonia/energia.\n\n"
-                f"Nome e cognome: {nome.strip()}\n"
-                f"Fornitore: {fornitore.strip()}\n"
-                f"Codice cliente: {codice.strip()}\n"
-                f"Importo contestato: € {importo:.2f}\n"
-                f"Problema: {problema}\n"
-                f"Dettagli o estratto della bolletta:\n{dettagli.strip() or '[nessun dettaglio aggiuntivo]'}"
-            )
-            with st.spinner("Generazione della lettera in corso..."):
-                try:
-                    st.session_state["letter_bolletta"] = generate_letter(api_key, prompt)
-                except Exception as exc:
-                    st.error(f"Chiamata a Groq non riuscita: {exc}")
-
-    render_result("bolletta", "diffida_bolletta.txt")
-
-with tab_disdetta:
-    nome_d = st.text_input("Nome e Cognome", key="disdetta_nome")
-    azienda = st.text_input("Azienda", key="disdetta_azienda")
-    codice_d = st.text_input("Codice Cliente/Contratto", key="disdetta_codice")
-    caso = st.selectbox("Caso", CASI_DISDETTA, key="disdetta_caso")
-    dettagli_d = st.text_area(
-        "Dettagli aggiuntivi",
-        height=180,
-        key="disdetta_dettagli",
-    )
-
-    if st.button("Genera Diffida / Lettera", key="disdetta_genera"):
-        if not api_key:
-            st.error("Inserisci la Groq API Key nella barra laterale.")
-        elif not nome_d.strip() or not azienda.strip() or not codice_d.strip():
-            st.warning("Compila nome e cognome, azienda e codice cliente/contratto.")
-        else:
-            prompt = (
-                "Redigi una lettera formale di recesso, disdetta o diffida.\n\n"
-                f"Nome e cognome: {nome_d.strip()}\n"
-                f"Azienda: {azienda.strip()}\n"
-                f"Codice cliente/contratto: {codice_d.strip()}\n"
-                f"Caso: {caso}\n"
-                f"Dettagli aggiuntivi:\n{dettagli_d.strip() or '[nessun dettaglio aggiuntivo]'}"
-            )
-            with st.spinner("Generazione della lettera in corso..."):
-                try:
-                    st.session_state["letter_disdetta"] = generate_letter(api_key, prompt)
-                except Exception as exc:
-                    st.error(f"Chiamata a Groq non riuscita: {exc}")
-
-    render_result("disdetta", "disdetta.txt")
-import streamlit as st
-from groq import Groq
-
 st.set_page_config(page_title="Scudo Consumatore", page_icon="🛡️", layout="centered")
 
-# Dizionario PEC principali fornitori italiani
 PEC_FORNITORI = {
     "enel": "enelenergia@pec.enel.it",
     "eni": "clienti@pec.eniplenitude.com",
@@ -208,7 +52,7 @@ if not api_key:
 
 def genera_lettera(prompt_utente: str, azienda: str, nome_file: str):
     if not api_key:
-        st.error("Inserisci prima la tua Groq API Key nella barra laterale a sinistra (>>).")
+        st.error("Chiave API mancante. Configura GROQ_API_KEY nei Secrets di Streamlit.")
         return
 
     with st.spinner("Redazione della lettera legale in corso..."):
@@ -222,9 +66,7 @@ def genera_lettera(prompt_utente: str, azienda: str, nome_file: str):
                 ],
                 temperature=0.3,
             )
-            testo = completion.choices[0].message.content
-            # Pulizia di sicurezza nel caso residuino asterischi
-            testo = testo.replace("**", "")
+            testo = completion.choices[0].message.content.replace("**", "")
 
             st.subheader("Lettera generata")
             pec_suggerita = trova_pec(azienda)
