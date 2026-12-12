@@ -4,7 +4,43 @@ from groq import Groq
 from pypdf import PdfReader
 from docx import Document
 
-st.set_page_config(page_title="Scudo Consumatore", page_icon="🛡️", layout="centered")
+st.set_page_config(
+    page_title="Scudo Consumatore | Diffide e Reclami PEC",
+    page_icon="🛡️",
+    layout="centered",
+)
+
+# CSS per nascondere elementi da sviluppatore e migliorare il look
+st.markdown(
+    """
+    <style>
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    header [data-testid="stToolbar"] {visibility: hidden;}
+    .step-card {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 10px;
+        padding: 14px;
+        text-align: center;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        height: 100%;
+    }
+    .step-num {
+        color: #1B365D;
+        font-weight: 700;
+        font-size: 0.9rem;
+        margin-bottom: 4px;
+    }
+    .step-text {
+        color: #475569;
+        font-size: 0.85rem;
+        line-height: 1.3;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 MAX_GENERAZIONI = 5
 if "generazioni" not in st.session_state:
@@ -24,7 +60,6 @@ PEC_FORNITORI = {
     "fastweb": "fastweb@pec.fastweb.it",
     "iliad": "iliaditaliaspa@legalmail.it",
     "ita airways": "itaairways@pec.it",
-    "ryanair": "Verifica il portale reclami ufficiale Ryanair (o PEC tramite INI-PEC)",
     "amazon": "amazoneu@pec.it",
 }
 
@@ -59,7 +94,10 @@ def compila_esempio_bolletta():
     st.session_state["codice1"] = "IT001E12345678"
     st.session_state["importo1"] = 640.50
     st.session_state["problema1"] = "Conguaglio prescritto oltre 2 anni"
-    st.session_state["dettagli1"] = "Fattura n. 458921 del 10/11/2026 relativa a consumi stimati del periodo gennaio-giugno 2023, mai fatturati prima."
+    st.session_state["dettagli1"] = (
+        "Fattura n. 458921 del 10/11/2026 relativa a consumi stimati del periodo "
+        "gennaio-giugno 2023, mai fatturati in precedenza."
+    )
 
 SYSTEM_PROMPT = """Sei un avvocato italiano esperto in diritto dei consumatori, tutela delle utenze, telecomunicazioni, trasporto aereo ed e-commerce.
 Scrivi lettere formali di reclamo, messa in mora, recesso o richiesta di compensazione pronte per essere inviate via PEC.
@@ -79,21 +117,51 @@ REGOLE RIGIDE DI FORMA E DIRITTO (DA RISPETTARE SEMPRE):
 4. STRUTTURA: Mittente, Destinatario, Oggetto chiaro, esposizione sintetica dei fatti (usando anche eventuali dati estratti dal PDF allegato, senza inventare nulla), riferimenti normativi esatti, diffida formale con termine perentorio di 15 giorni, avviso di ricorso alla procedura competente, luogo/data tra parentesi quadre e firma.
 """
 
+# Header
 st.title("🛡️ Scudo Consumatore")
-st.caption("Lettere di reclamo, diffida, recesso e rimborsi in diritto dei consumatori, pronte per la PEC.")
+st.markdown(
+    "Genera **lettere di reclamo, diffide e disdette** basate sulla normativa italiana vigente, "
+    "pronte per essere inviate via PEC."
+)
+
+# 3 card introduttive
+c1, c2, c3 = st.columns(3)
+with c1:
+    st.markdown(
+        '<div class="step-card"><div class="step-num">1. Inserisci i dati</div>'
+        '<div class="step-text">Compila il modulo o carica direttamente il PDF della bolletta.</div></div>',
+        unsafe_allow_html=True,
+    )
+with c2:
+    st.markdown(
+        '<div class="step-card"><div class="step-num">2. Norme esatte</div>'
+        '<div class="step-text">L\'AI applica ARERA, AGCOM, Legge Bersani o Reg. CE 261/2004.</div></div>',
+        unsafe_allow_html=True,
+    )
+with c3:
+    st.markdown(
+        '<div class="step-card"><div class="step-num">3. Scarica e invia</div>'
+        '<div class="step-text">Ottieni il file Word (.docx), la PEC del fornitore e la checklist.</div></div>',
+        unsafe_allow_html=True,
+    )
+
+st.write("")
 
 api_key = st.secrets.get("GROQ_API_KEY", "")
 if not api_key:
     with st.sidebar:
         api_key = st.text_input("Groq API Key", type="password", placeholder="gsk_...")
 
-def genera_lettera(prompt_utente: str, azienda: str, nome_base: str):
+def genera_lettera(prompt_utente: str, azienda: str, nome_base: str, autorita: str):
     if not api_key:
         st.error("Chiave API mancante. Configura GROQ_API_KEY nei Secrets di Streamlit.")
         return
 
     if st.session_state.generazioni >= MAX_GENERAZIONI:
-        st.warning(f"Hai raggiunto il limite di {MAX_GENERAZIONI} lettere per questa sessione. Ricarica la pagina se hai bisogno di continuare.")
+        st.warning(
+            f"Hai raggiunto il limite di {MAX_GENERAZIONI} lettere per questa sessione. "
+            "Ricarica la pagina se hai bisogno di continuare."
+        )
         return
 
     with st.spinner("Redazione della lettera legale in corso..."):
@@ -110,20 +178,24 @@ def genera_lettera(prompt_utente: str, azienda: str, nome_base: str):
             testo = completion.choices[0].message.content.replace("**", "")
             st.session_state.generazioni += 1
 
-            st.subheader("Lettera generata")
+            st.success("Lettera pronta! Controlla i dati prima dell'invio.")
+
             pec_suggerita = trova_pec(azienda)
             if pec_suggerita:
-                st.info(f"PEC suggerita per {azienda}: {pec_suggerita} (verifica sempre sull'ultima fattura o su INI-PEC)")
+                st.info(
+                    f"**PEC suggerita per {azienda}:** `{pec_suggerita}`  \n"
+                    "Verifica sempre l'indirizzo sull'ultima fattura o sul registro pubblico [INI-PEC](https://www.inipec.gov.it/)."
+                )
 
-            st.text_area("Modifica o controlla il testo", value=testo, height=380)
+            st.text_area("Testo della lettera", value=testo, height=380)
 
-            with st.expander("Copia veloce per il corpo della PEC (clicca l'icona in alto a destra)"):
+            with st.expander("Copia veloce per il corpo della PEC"):
                 st.code(testo, language=None)
 
             c_dl1, c_dl2 = st.columns(2)
             with c_dl1:
                 st.download_button(
-                    label="Scarica in Word (.docx)",
+                    label="📄 Scarica in Word (.docx)",
                     data=crea_docx(testo),
                     file_name=f"{nome_base}.docx",
                     mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -131,23 +203,41 @@ def genera_lettera(prompt_utente: str, azienda: str, nome_base: str):
                 )
             with c_dl2:
                 st.download_button(
-                    label="Scarica in testo (.txt)",
+                    label="📝 Scarica in testo (.txt)",
                     data=testo.encode("utf-8"),
                     file_name=f"{nome_base}.txt",
                     mime="text/plain",
                     use_container_width=True,
                 )
+
+            # Box guida post-generazione
+            with st.container(border=True):
+                st.markdown("#### E adesso come la invio?")
+                st.markdown(
+                    "- **Firma e allega:** salva il file Word in PDF dopo aver inserito luogo, data e firma.\n"
+                    "- **Documenti obbligatori:** allega sempre alla PEC una copia del tuo **documento d'identità** e la **bolletta/contratto** contestato.\n"
+                    "- **Se non rispondono entro 15 giorni:** puoi aprire gratis la conciliazione ufficiale:"
+                )
+                if autorita == "ARERA":
+                    st.markdown("👉 [Servizio Conciliazione ARERA (Luce, Gas, Acqua)](https://www.arera.it/consumatori/conciliazione)")
+                elif autorita == "AGCOM":
+                    st.markdown("👉 [Piattaforma ConciliaWeb AGCOM (Telefonia e Fibra)](https://conciliaweb.agcom.it/)")
+                elif autorita == "ART":
+                    st.markdown("👉 [Piattaforma ConciliaWeb ART (Trasporti e Voli)](https://www.autorita-trasporti.it/conciliaweb/)")
+                else:
+                    st.markdown("👉 [Portale Segnalazioni AGCM (Codice del Consumo)](https://www.agcm.it/servizi/segnala-on-line)")
+
         except Exception as e:
             st.error(f"Chiamata a Groq non riuscita: {e}")
 
 tab1, tab2, tab3 = st.tabs([
-    "Bollette / Telefonia",
-    "Disdetta Anti-Trappola",
-    "Voli / E-commerce"
+    "⚡ Bollette / Telefonia",
+    "🚫 Disdetta Anti-Trappola",
+    "✈️ Voli / E-commerce",
 ])
 
 with tab1:
-    st.button("Compila con un esempio", on_click=compila_esempio_bolletta)
+    st.button("✨ Compila con un esempio", on_click=compila_esempio_bolletta)
 
     col1, col2 = st.columns(2)
     with col1:
@@ -169,10 +259,14 @@ with tab1:
             key="problema1",
         )
 
-    pdf_bolletta = st.file_uploader("Carica la bolletta in PDF (opzionale: l'AI estrae i dati in automatico)", type=["pdf"], key="pdf1")
+    pdf_bolletta = st.file_uploader(
+        "Carica la bolletta in PDF (opzionale: l'AI legge i dati in automatico)",
+        type=["pdf"],
+        key="pdf1",
+    )
     dettagli1 = st.text_area("Dettagli aggiuntivi", key="dettagli1")
 
-    if st.button("Genera Diffida / Reclamo", key="btn1", type="primary"):
+    if st.button("Genera Diffida / Reclamo", key="btn1", type="primary", use_container_width=True):
         if not nome1 or not fornitore:
             st.warning("Compila almeno Nome e Cognome e Fornitore.")
         else:
@@ -186,7 +280,8 @@ with tab1:
             )
             if testo_pdf:
                 prompt += f"\nTesto estratto dalla bolletta PDF allegata:\n{testo_pdf}\n"
-            genera_lettera(prompt, fornitore, f"reclamo_{fornitore.lower().replace(' ', '_')}")
+            aut = "ARERA" if "ARERA" in settore else "AGCOM"
+            genera_lettera(prompt, fornitore, f"reclamo_{fornitore.lower().replace(' ', '_')}", aut)
 
 with tab2:
     col1, col2 = st.columns(2)
@@ -207,7 +302,7 @@ with tab2:
         )
     dettagli2 = st.text_area("Dettagli aggiuntivi (date, abbonamento, eventuali addebiti)", key="dettagli2")
 
-    if st.button("Genera Lettera di Disdetta", key="btn2", type="primary"):
+    if st.button("Genera Lettera di Disdetta", key="btn2", type="primary", use_container_width=True):
         if not nome2 or not azienda:
             st.warning("Compila almeno Nome e Cognome e Azienda.")
         else:
@@ -217,7 +312,8 @@ with tab2:
                 f"Codice Cliente/Contratto: {codice2 or 'Non indicato'}\n"
                 f"Caso: {caso}\nDettagli aggiuntivi: {dettagli2 or 'Nessuno'}\n"
             )
-            genera_lettera(prompt, azienda, f"disdetta_{azienda.lower().replace(' ', '_')}")
+            aut = "AGCOM" if "Bersani" in caso else "AGCM"
+            genera_lettera(prompt, azienda, f"disdetta_{azienda.lower().replace(' ', '_')}", aut)
 
 with tab3:
     col1, col2 = st.columns(2)
@@ -240,7 +336,7 @@ with tab3:
 
     dettagli3 = st.text_area("Dettagli (tratta, data del volo o acquisto, difetto riscontrato)", key="dettagli3")
 
-    if st.button("Genera Richiesta di Rimborso", key="btn3", type="primary"):
+    if st.button("Genera Richiesta di Rimborso", key="btn3", type="primary", use_container_width=True):
         if not nome3 or not azienda3:
             st.warning("Compila almeno Nome e Cognome e Compagnia/Negozio.")
         else:
@@ -251,7 +347,8 @@ with tab3:
                 f"Importo: {importo3:.2f} euro\nCaso: {tipo3}\n"
                 f"Dettagli: {dettagli3 or 'Nessuno'}\n"
             )
-            genera_lettera(prompt, azienda3, f"rimborso_{azienda3.lower().replace(' ', '_')}")
+            aut = "ART" if "Volo" in tipo3 else "AGCM"
+            genera_lettera(prompt, azienda3, f"rimborso_{azienda3.lower().replace(' ', '_')}", aut)
 
 st.divider()
 st.caption(
